@@ -1,23 +1,15 @@
 local M = {}
 local colorschemes = require("config.colorschemes")
-local koda = require("config.koda")
+
 local config = {
 	themes = colorschemes.names(),
-	default = "koda",
+	default = "catppuccin",
 	state_file = vim.fn.stdpath("state") .. "/theme.txt",
 }
 
-local function index_of(name)
-	for i, theme in ipairs(config.themes) do
-		if theme == name then
-			return i
-		end
-	end
-	return nil
-end
+vim.g.transparent_enabled = true
 
-local function set_transparent()
-	local groups = {
+local transparent_groups = {
 		"Normal", "NormalNC", "NormalFloat", "SignColumn",
 		"EndOfBuffer", "LineNr", "CursorLineNr", "FoldColumn",
 		"MsgArea", "Pmenu", "PmenuSel", "WinSeparator", "VertSplit",
@@ -58,29 +50,25 @@ local function set_transparent()
 		"GitSignsAddInline", "GitSignsChangeInline", "GitSignsDeleteInline",
 		"GitSignsCurrentLineBlame",
 	}
-	for _, group in ipairs(groups) do
+
+local function index_of(name)
+	for i, theme in ipairs(config.themes) do
+		if theme == name then
+			return i
+		end
+	end
+end
+
+local function set_transparent()
+	for _, group in ipairs(transparent_groups) do
 		local hl = vim.api.nvim_get_hl(0, { name = group, link = false })
 		hl.bg = "none"
 		vim.api.nvim_set_hl(0, group, hl)
 	end
 end
 
-vim.g.transparent_enabled = true
-
-local function toggle_transparent()
-	vim.g.transparent_enabled = not vim.g.transparent_enabled
-	if vim.g.transparent_enabled then
-		set_transparent()
-		vim.notify("Transparency: on", vim.log.levels.INFO)
-	else
-		vim.cmd.colorscheme(vim.g.colors_name)
-		vim.notify("Transparency: off", vim.log.levels.INFO)
-	end
-end
-
 local function persist(name)
-	local dir = vim.fn.fnamemodify(config.state_file, ":h")
-	vim.fn.mkdir(dir, "p")
+	vim.fn.mkdir(vim.fn.fnamemodify(config.state_file, ":h"), "p")
 	vim.fn.writefile({ name }, config.state_file)
 end
 
@@ -88,8 +76,7 @@ local function read_persisted()
 	if vim.fn.filereadable(config.state_file) == 0 then
 		return nil
 	end
-	local lines = vim.fn.readfile(config.state_file)
-	return lines[1]
+	return vim.fn.readfile(config.state_file)[1]
 end
 
 local function apply(name, opts)
@@ -98,26 +85,19 @@ local function apply(name, opts)
 		vim.notify(("Unknown theme: %s"):format(name), vim.log.levels.ERROR)
 		return false
 	end
-	koda.setup(name)
 	local ok, err = pcall(vim.cmd.colorscheme, name)
 	if not ok then
 		vim.notify(("Failed to load theme %s: %s"):format(name, err), vim.log.levels.ERROR)
 		return false
 	end
-	if vim.g.transparent_enabled then
-		set_transparent()
-	end
+	-- the ColorScheme autocmd already applied transparency
 	if opts.persist ~= false then
 		persist(name)
 	end
 	if opts.notify then
-		vim.notify(("Theme: %s"):format(name), vim.log.levels.INFO)
+		vim.notify(("Theme: %s"):format(name))
 	end
 	return true
-end
-
-function M.names()
-	return vim.deepcopy(config.themes)
 end
 
 function M.current()
@@ -129,10 +109,8 @@ function M.set(name, opts)
 end
 
 function M.cycle(step)
-	step = step or 1
-	local current = M.current()
-	local current_index = index_of(current) or index_of(config.default) or 1
-	local next_index = ((current_index - 1 + step) % #config.themes) + 1
+	local current_index = index_of(M.current()) or index_of(config.default) or 1
+	local next_index = ((current_index - 1 + (step or 1)) % #config.themes) + 1
 	return apply(config.themes[next_index], { notify = true })
 end
 
@@ -140,10 +118,7 @@ function M.select()
 	vim.ui.select(config.themes, {
 		prompt = "Select theme",
 		format_item = function(item)
-			if item == M.current() then
-				return item .. " (current)"
-			end
-			return item
+			return item == M.current() and (item .. " (current)") or item
 		end,
 	}, function(choice)
 		if choice then
@@ -152,21 +127,18 @@ function M.select()
 	end)
 end
 
-function M.load()
-	local name = read_persisted() or config.default
-	if apply(name, { persist = false }) then
-		return
-	end
-	if name ~= config.default then
-		apply(config.default)
-	end
+function M.toggle_transparent()
+	vim.g.transparent_enabled = not vim.g.transparent_enabled
+	-- reloading the scheme restores original backgrounds; the autocmd re-clears them if enabled
+	vim.cmd.colorscheme(vim.g.colors_name or config.default)
+	vim.notify("Transparency: " .. (vim.g.transparent_enabled and "on" or "off"))
 end
 
 function M.setup(opts)
 	config = vim.tbl_deep_extend("force", config, opts or {})
 
 	vim.api.nvim_create_autocmd("ColorScheme", {
-		pattern = "*",
+		group = vim.api.nvim_create_augroup("ThemeTransparency", { clear = true }),
 		callback = function()
 			if vim.g.transparent_enabled then
 				set_transparent()
@@ -174,33 +146,31 @@ function M.setup(opts)
 		end,
 	})
 
-	vim.api.nvim_create_user_command("Theme", function(command_opts)
-		if command_opts.args == "" then
+	vim.api.nvim_create_user_command("Theme", function(cmd)
+		if cmd.args == "" then
 			M.select()
-			return
+		else
+			M.set(cmd.args, { notify = true })
 		end
-		M.set(command_opts.args, { notify = true })
 	end, {
 		nargs = "?",
-		complete = function(arg_lead)
-			return vim.tbl_filter(function(theme)
-				return theme:find(arg_lead, 1, true) == 1
+		complete = function(lead)
+			return vim.tbl_filter(function(t)
+				return t:find(lead, 1, true) == 1
 			end, config.themes)
 		end,
-		desc = "Select or set the active theme",
 	})
+	vim.api.nvim_create_user_command("ThemeNext", function() M.cycle(1) end, {})
+	vim.api.nvim_create_user_command("ThemePrev", function() M.cycle(-1) end, {})
 
-	vim.api.nvim_create_user_command("ThemeNext", function()
-		M.cycle(1)
-	end, { desc = "Cycle to the next theme" })
+	vim.keymap.set("n", "<leader>ts", M.select, { desc = "Theme select" })
+	vim.keymap.set("n", "<leader>tb", M.toggle_transparent, { desc = "Toggle transparency" })
 
-	vim.api.nvim_create_user_command("ThemePrev", function()
-		M.cycle(-1)
-	end, { desc = "Cycle to the previous theme" })
-
-	vim.keymap.set("n", "<leader>tb", toggle_transparent, { desc = "Toggle background transparency" })
-
-	M.load()
+	-- load the saved theme, falling back to the default
+	local name = read_persisted() or config.default
+	if not apply(name, { persist = false }) and name ~= config.default then
+		apply(config.default)
+	end
 end
 
 return M

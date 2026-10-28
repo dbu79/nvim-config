@@ -16,7 +16,7 @@ opt.smartindent = true
 opt.copyindent = true
 opt.preserveindent = true
 
-opt.background = "dark"
+opt.termguicolors = true
 
 opt.fillchars = { eob = " " }
 

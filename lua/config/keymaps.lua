@@ -15,7 +15,7 @@ local function run_file()
 		typescript = "npx ts-node " .. file,
 		sh = "bash " .. file,
 		cpp = string.format(
-			"g++ -std=c++20 -Wall %s -o /tmp/%s && /tmp/%s",
+			"g++ -std=c++23 -Wall %s -o /tmp/%s && /tmp/%s",
 			file, vim.fn.expand("%:t:r"), vim.fn.expand("%:t:r")
 		),
 		c = string.format(
@@ -74,7 +74,3 @@ vim.keymap.set("n", "<leader>bd", ":w<CR>:bd<CR>", { desc = "Save and close buff
 
 vim.keymap.set("n", "<leader>fh", "<cmd>Alpha<CR>", { desc = "Home screen" })
 
--- Themes 
-vim.keymap.set("n", "<leader>ts", "<cmd>Theme<CR>", { desc = "Select theme" })
-vim.keymap.set("n", "<leader>tn", "<cmd>ThemeNext<CR>", { desc = "Next theme" })
-vim.keymap.set("n", "<leader>tp", "<cmd>ThemePrev<CR>", { desc = "Previous theme" })
