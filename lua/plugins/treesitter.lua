@@ -6,7 +6,8 @@ return {
 		"javascript", 
 		"typescript", 
 		"python", 
-		"cpp"
+		"cpp", 
+		"c"
 	    }, 
 	}
 }
