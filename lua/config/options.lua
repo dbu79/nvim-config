@@ -4,7 +4,7 @@ vim.opt.clipboard = "unnamedplus"
 
 opt.number = true
 opt.relativenumber = true
-opt.cursorline = true
+opt.cursorline = false
 
 -- tabs / indentation
 vim.opt.tabstop = 4       -- width a <Tab> character displays as
